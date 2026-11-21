@@ -14,7 +14,11 @@ The workflow selects only the build files referenced by `index.html`, prepares c
 
 Live URL: http://51.21.188.48/zanthalar/
 
-Automatic deployment setup is ready in code. Verify a successful Actions run before relying on unattended deployment. The manual fallback follows below.
+Automatic AWS deployment was verified successfully on 21 November 2026, run 44860183385, build commit 9820a12. GitHub Pages deployment also succeeded. The manual fallback follows below.
+
+The first run activated the release but failed during old-release cleanup because the web-root parent is root-owned. Cleanup now runs with sudo after validating managed release paths. Latest observed server free space is 404 MiB, so always retain the disk preflight check.
+
+The active build includes the duplicate played-card panel fix from frontend commit f604cb68. User confirmed live browser loading. Event/repeated-preview gameplay checks remain on the Sunday 22 November demo checklist. HTTPS and safe key rotation remain pending.
 
 ## 1. Make the Unity build
 
