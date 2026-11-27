@@ -29,8 +29,13 @@ for relative in files:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(original, target)
     if target.suffix in ('.data', '.wasm', '.js'):
-        with target.open('rb') as stream, gzip.open(str(target) + '.gz', 'wb', compresslevel=5) as compressed:
+        gzip_path = target.with_name(target.name + '.gz')
+        with target.open('rb') as stream, gzip.open(gzip_path, 'wb', compresslevel=5) as compressed:
             shutil.copyfileobj(stream, compressed)
+        # Unity's data payload already contains compressed assets. Keep a second copy only
+        # when gzip saves at least 10% in transfer size.
+        if target.suffix == '.data' and gzip_path.stat().st_size * 10 >= target.stat().st_size * 9:
+            gzip_path.unlink()
 with (output / 'release.sha256').open('w', encoding='utf-8') as manifest:
     for path in sorted(output.rglob('*')):
         if path.is_file() and path.name != 'release.sha256':
