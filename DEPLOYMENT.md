@@ -1,5 +1,11 @@
 # Zanthalar WebGL deployment
 
+## Active AWS release, 9 December 2026
+
+GitHub `main` and AWS both point to `5872c66`, pushed through GitHub Desktop. AWS deployed it via Actions run `48294591770`. All 20 release checksums passed and the public index matched the active release. The previous `c438de3` package remains on EC2 for rollback.
+
+This build exposes **QA tools** in **Main Menu → Options → Account**, below Log out. The backend remains on `81411eb` and readiness passed. Live browser confirmation of the toggle and the client-reported Chrome startup error is pending.
+
 The build repository is `D:\Zanthalar_WebBuild\Zanthalar_WebBuild`.
 The AWS testing URL is http://51.21.188.48/.
 The repository includes GitHub Actions workflows for GitHub Pages and AWS.
