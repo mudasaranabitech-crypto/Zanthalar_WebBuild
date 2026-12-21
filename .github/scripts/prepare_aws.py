@@ -2,18 +2,27 @@
 from pathlib import Path
 import gzip
 import hashlib
+import os
 import re
 import shutil
 import sys
 
 source = Path.cwd()
 output = Path(sys.argv[1])
-output.mkdir(parents=True, exist_ok=False)
 html = (source / 'index.html').read_text(encoding='utf-8')
-names = re.findall(r'buildUrl \+ "/([^"/]+)"', html)
+build_url = re.compile(r'(buildUrl \+ "/)([^"/]+)(")')
+names = [match[2] for match in build_url.finditer(html)]
 if not names:
     raise SystemExit('Could not find active Unity build paths in index.html')
 files = [Path('index.html')] + [Path('Build') / name for name in names]
+revision = os.environ.get('GITHUB_SHA') or (sys.argv[2] if len(sys.argv) > 2 else '')
+if not re.fullmatch(r'[0-9a-f]{40}', revision):
+    raise SystemExit('Pass the full WebBuild commit or set GITHUB_SHA')
+versioned_html = build_url.sub(
+    lambda match: f'{match[1]}{match[2]}?v={revision}{match[3]}',
+    html,
+)
+output.mkdir(parents=True, exist_ok=False)
 for directory in ('TemplateData', 'StreamingAssets'):
     folder = source / directory
     if folder.exists():
@@ -27,7 +36,10 @@ for relative in files:
             raise SystemExit(f'Git LFS did not download {relative}')
     target = output / relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(original, target)
+    if relative == Path('index.html'):
+        target.write_text(versioned_html, encoding='utf-8', newline='\n')
+    else:
+        shutil.copyfile(original, target)
     if target.suffix in ('.data', '.wasm', '.js'):
         gzip_path = target.with_name(target.name + '.gz')
         with target.open('rb') as stream, gzip.open(gzip_path, 'wb', compresslevel=5) as compressed:
@@ -36,7 +48,7 @@ for relative in files:
         # when gzip saves at least 10% in transfer size.
         if target.suffix == '.data' and gzip_path.stat().st_size * 10 >= target.stat().st_size * 9:
             gzip_path.unlink()
-with (output / 'release.sha256').open('w', encoding='utf-8') as manifest:
+with (output / 'release.sha256').open('w', encoding='utf-8', newline='\n') as manifest:
     for path in sorted(output.rglob('*')):
         if path.is_file() and path.name != 'release.sha256':
             digest = hashlib.sha256()
