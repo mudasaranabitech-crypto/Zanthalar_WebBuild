@@ -3,25 +3,17 @@ from pathlib import Path
 import gzip
 import hashlib
 import os
-import re
 import shutil
 import sys
+
+from webgl_startup import version_index, patch_loader
 
 source = Path.cwd()
 output = Path(sys.argv[1])
 html = (source / 'index.html').read_text(encoding='utf-8')
-build_url = re.compile(r'(buildUrl \+ "/)([^"/]+)(")')
-names = [match[2] for match in build_url.finditer(html)]
-if not names:
-    raise SystemExit('Could not find active Unity build paths in index.html')
-files = [Path('index.html')] + [Path('Build') / name for name in names]
 revision = os.environ.get('GITHUB_SHA') or (sys.argv[2] if len(sys.argv) > 2 else '')
-if not re.fullmatch(r'[0-9a-f]{40}', revision):
-    raise SystemExit('Pass the full WebBuild commit or set GITHUB_SHA')
-versioned_html = build_url.sub(
-    lambda match: f'{match[1]}{match[2]}?v={revision}{match[3]}',
-    html,
-)
+versioned_html, names = version_index(html, revision)
+files = [Path('index.html')] + [Path('Build') / name for name in names]
 output.mkdir(parents=True, exist_ok=False)
 for directory in ('TemplateData', 'StreamingAssets'):
     folder = source / directory
@@ -38,6 +30,8 @@ for relative in files:
     target.parent.mkdir(parents=True, exist_ok=True)
     if relative == Path('index.html'):
         target.write_text(versioned_html, encoding='utf-8', newline='\n')
+    elif relative.name.endswith('.loader.js'):
+        target.write_text(patch_loader(original.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')
     else:
         shutil.copyfile(original, target)
     if target.suffix in ('.data', '.wasm', '.js'):
