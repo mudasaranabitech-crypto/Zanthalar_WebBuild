@@ -35,3 +35,10 @@ def patch_loader(loader):
     ))
     adapter = Path(__file__).with_name('webgl-data-download.js').read_text(encoding='utf-8')
     return adapter + '\n' + loader
+
+
+def patch_framework(framework):
+    fetch_call = 'fetch(binaryFile,{credentials:"same-origin"})'
+    if framework.count(fetch_call) != 2:
+        raise ValueError('Unity framework signature changed. Revalidate the WebAssembly download adapter.')
+    return framework.replace(fetch_call, 'window.zanthalarFetchWasm(binaryFile,{credentials:"same-origin"})')

@@ -6,7 +6,7 @@ import os
 import shutil
 import sys
 
-from webgl_startup import version_index, patch_loader
+from webgl_startup import patch_framework, patch_loader, version_index
 
 source = Path.cwd()
 output = Path(sys.argv[1])
@@ -32,12 +32,17 @@ for relative in files:
         target.write_text(versioned_html, encoding='utf-8', newline='\n')
     elif relative.name.endswith('.loader.js'):
         target.write_text(patch_loader(original.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')
+    elif relative.name.endswith('.framework.js'):
+        target.write_text(patch_framework(original.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')
     else:
         shutil.copyfile(original, target)
     if target.suffix in ('.data', '.wasm', '.js'):
         gzip_path = target.with_name(target.name + '.gz')
         with target.open('rb') as stream, gzip.open(gzip_path, 'wb', compresslevel=5) as compressed:
             shutil.copyfileobj(stream, compressed)
+        if target.suffix == '.wasm':
+            # Send the compressed bytes without HTTP Content-Encoding so byte ranges can be retried.
+            shutil.copyfile(gzip_path, target.with_suffix('.wasm.pack'))
         # Unity's data payload already contains compressed assets. Keep a second copy only
         # when gzip saves at least 10% in transfer size.
         if target.suffix == '.data' and gzip_path.stat().st_size * 10 >= target.stat().st_size * 9:

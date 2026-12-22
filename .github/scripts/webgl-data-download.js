@@ -1,6 +1,6 @@
-// Unity consumes this response as one data file. Bound and retry the HTTP transfers underneath it.
-window.zanthalarFetchData = async function (url, options) {
-    const chunkSize = 2 * 1024 * 1024;
+(function () {
+// Unity consumes a single response. Bound and retry the HTTP transfers underneath it.
+async function fetchInRanges(url, options, chunkSize) {
     const concurrency = 4;
 
     async function readRange(start, end, expected) {
@@ -23,12 +23,12 @@ window.zanthalarFetchData = async function (url, options) {
                     !Number.isSafeInteger(fileLength) || fileLength <= start ||
                     (expected && (fileLength !== expected.fileLength || etag !== expected.etag))) {
                     await response.body?.cancel();
-                    throw new Error("Unexpected WebGL data range for byte " + start);
+                    throw new Error("Unexpected WebGL asset range for byte " + start);
                 }
 
                 const bytes = new Uint8Array(await response.arrayBuffer());
                 if (bytes.length !== Number(range[2]) - start + 1) {
-                    throw new Error("Incomplete WebGL data range for byte " + start);
+                    throw new Error("Incomplete WebGL asset range for byte " + start);
                 }
                 return { bytes, fileLength, etag };
             } catch (error) {
@@ -65,4 +65,17 @@ window.zanthalarFetchData = async function (url, options) {
             "Content-Type": "application/octet-stream",
         },
     });
+}
+
+window.zanthalarFetchData = (url, options) => fetchInRanges(url, options, 2 * 1024 * 1024);
+
+window.zanthalarFetchWasm = async function (url, options) {
+    if (typeof DecompressionStream !== "function") return fetch(url, options);
+    const packedUrl = new URL(url, window.location.href);
+    packedUrl.pathname += ".pack";
+    const packed = await fetchInRanges(packedUrl, options, 512 * 1024);
+    return new Response(packed.body.pipeThrough(new DecompressionStream("gzip")), {
+        headers: { "Content-Type": "application/wasm" },
+    });
 };
+})();
