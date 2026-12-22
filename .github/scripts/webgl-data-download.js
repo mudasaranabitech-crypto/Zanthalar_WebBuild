@@ -102,7 +102,7 @@ function trackBytes(count, fromCache) {
 }
 
 async function fetchInRanges(url, options, chunkSize) {
-    const concurrency = 4;
+    const concurrency = 6;
     const id = new URL(url, window.location.href).href;
     showProgress();
 
@@ -111,8 +111,16 @@ async function fetchInRanges(url, options, chunkSize) {
             const headers = new Headers(options.headers);
             headers.set("Range", "bytes=" + start + "-" + end);
             if (expected) headers.set("If-Range", expected.etag);
-            const timeout = AbortSignal.timeout(180000);
-            const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
+            // Give up on a range only when nothing arrives, not merely because the link is slow.
+            const stall = new AbortController();
+            let stallTimer = 0;
+            const alive = () => {
+                clearTimeout(stallTimer);
+                stallTimer = setTimeout(() => stall.abort(), 45000);
+            };
+            alive();
+            const signal = options.signal ? AbortSignal.any([stall.signal, options.signal]) : stall.signal;
+            let counted = 0;
             try {
                 const response = await fetch(url, { ...options, headers, cache: "no-store", signal });
                 if (!expected && response.status === 200) return { response };
@@ -136,14 +144,28 @@ async function fetchInRanges(url, options, chunkSize) {
                     throw new Error("Unexpected WebGL asset range for byte " + start);
                 }
 
-                const bytes = new Uint8Array(await response.arrayBuffer());
-                if (bytes.length !== Number(range[2]) - start + 1) {
+                trackFile(id, fileLength);
+                const bytes = new Uint8Array(Number(range[2]) - start + 1);
+                const reader = response.body.getReader();
+                for (;;) {
+                    alive();
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (counted + value.length > bytes.length) throw new Error("Oversized WebGL asset range");
+                    bytes.set(value, counted);
+                    counted += value.length;
+                    trackBytes(value.length, false);
+                }
+                if (counted !== bytes.length) {
                     throw new Error("Incomplete WebGL asset range for byte " + start);
                 }
                 return { bytes, fileLength, etag };
             } catch (error) {
+                trackBytes(-counted, false);
                 if (error.fatal || attempt === 5 || options.signal?.aborted) throw error;
                 await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+            } finally {
+                clearTimeout(stallTimer);
             }
         }
     }
@@ -157,7 +179,6 @@ async function fetchInRanges(url, options, chunkSize) {
         }
         const fetched = await readRange(start, end, meta);
         await cachePut(id + "|" + start, fetched.bytes);
-        trackBytes(fetched.bytes.length, false);
         return fetched.bytes;
     }
 
@@ -170,8 +191,6 @@ async function fetchInRanges(url, options, chunkSize) {
         meta = { fileLength: first.fileLength, etag: first.etag, chunkSize };
         await cachePut(id + "|0", first.bytes);
         await cachePut(id + "|meta", meta);
-        trackFile(id, meta.fileLength);
-        trackBytes(first.bytes.length, false);
         firstBytes = first.bytes;
     } else {
         trackFile(id, meta.fileLength);
@@ -207,13 +226,13 @@ async function fetchInRanges(url, options, chunkSize) {
     });
 }
 
-window.zanthalarFetchData = (url, options) => fetchInRanges(url, options, 1024 * 1024);
+window.zanthalarFetchData = (url, options) => fetchInRanges(url, options, 256 * 1024);
 
 window.zanthalarFetchWasm = async function (url, options) {
     if (typeof DecompressionStream !== "function") return fetch(url, options);
     const packedUrl = new URL(url, window.location.href);
     packedUrl.pathname += ".pack";
-    const packed = await fetchInRanges(packedUrl.href, options, 512 * 1024);
+    const packed = await fetchInRanges(packedUrl.href, options, 256 * 1024);
     return new Response(packed.body.pipeThrough(new DecompressionStream("gzip")), {
         headers: { "Content-Type": "application/wasm" },
     });
