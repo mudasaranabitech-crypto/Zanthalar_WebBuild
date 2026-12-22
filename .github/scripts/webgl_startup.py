@@ -30,8 +30,8 @@ def patch_loader(loader):
         'options.enableStreamingDownload)})})(m[t],{method:"GET",companyName:m.companyName,'
     ))
     loader = loader.replace(data_callback, (
-        'a.then(function(t){if(!t){m.abortHandler("Game data download failed. '
-        'Reload the page to try again.");return}var e=new TextDecoder'
+        'a.then(function(t){if(!t){m.abortHandler("Game data download was interrupted. '
+        'Reload the page to continue; the parts already downloaded are kept.");return}var e=new TextDecoder'
     ))
     adapter = Path(__file__).with_name('webgl-data-download.js').read_text(encoding='utf-8')
     return adapter + '\n' + loader
